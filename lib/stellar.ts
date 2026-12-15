@@ -60,8 +60,8 @@ export async function submitIssuerMutation(signedXdr: string): Promise<string> {
   const issuer = requiredEnv("STELLAR_ISSUER_PUBLIC_KEY");
   const tx = TransactionBuilder.fromXdr(signedXdr, Networks.TESTNET);
   if (!(tx instanceof Transaction)) throw new Error("Fee-bump transactions are not accepted for issuer actions.");
-  const source = tx.tx.sourceAccount();
-  if (source.type !== "key_type_ed25519") throw new Error("Only a direct issuer account may submit this transaction.");
+  const source = tx.tx.sourceAccount;
+  if (source.type !== "keyTypeEd25519") throw new Error("Only a direct issuer account may submit this transaction.");
   const sourceAddress = StrKey.encodeEd25519PublicKey(source.ed25519);
   if (sourceAddress !== issuer) throw new Error("Transaction source is not the configured issuer.");
   const result = await stellarRpc().sendTransaction(tx);
