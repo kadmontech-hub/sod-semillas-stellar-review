@@ -30,6 +30,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run Soroban unit tests
         run: cargo test --manifest-path contracts/entitlement/Cargo.toml
+      - name: Install matching Stellar CLI
+        run: cargo install --locked stellar-cli --version 30.0.0
+      - name: Build Soroban Wasm
+        run: stellar contract build --manifest-path contracts/entitlement/Cargo.toml
 
   web:
     runs-on: ubuntu-latest
@@ -38,7 +42,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Typecheck

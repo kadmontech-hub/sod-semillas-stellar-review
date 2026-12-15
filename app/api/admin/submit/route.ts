@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { getSessionAddress, issuerAddress } from "@/lib/session";
 import { submitIssuerMutation } from "@/lib/stellar";
+import { requiredEnv } from "@/lib/config";
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
+    const origin = request.headers.get("origin");
+    if (!origin || new URL(origin).origin !== new URL(requiredEnv("APP_ORIGIN")).origin) {
+      return NextResponse.json({ error: "Origin mismatch." }, { status: 403 });
+    }
     const sessionAddress = await getSessionAddress();
     if (!sessionAddress || sessionAddress !== issuerAddress()) {
       return NextResponse.json({ error: "Issuer session required." }, { status: 403 });
