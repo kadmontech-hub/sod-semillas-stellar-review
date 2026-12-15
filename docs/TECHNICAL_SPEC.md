@@ -1,6 +1,6 @@
 # Technical Specification — SØD Semillas Access
 
-Version: 1.1  
+Version: 1.2  
 Environment: isolated Stellar Testnet pilot  
 Owner: Ezequiel Genovesi (CTO)
 
@@ -43,7 +43,7 @@ Transitions:
 - `REVOKED → ACTIVE`: issuer grant.
 - Any non-issuer mutation: rejected by Soroban authorization.
 
-The contract stores a boolean under the composite key (resource ID, wallet address). Querying a missing key returns false.
+The contract stores a boolean under the composite key (resource ID, wallet address). Querying a missing key returns false. Persistent entitlement entries and the contract instance/code TTL are renewed toward the network maximum when accessed or mutated; this prevents an active pilot entitlement from silently expiring during ordinary use. Ledger TTL remains network-governed and must be monitored for any long-lived production design.
 
 ## 5. Wallet proof and replay protection
 
@@ -79,6 +79,7 @@ The browser must not decide entitlement state. The contract query is authoritati
 - No private keys or secret seeds in source, logs, screenshots, CI artifacts, or browser storage.
 - Admin actions require a live session for the configured issuer and wallet-signed transactions.
 - Admin routes enforce same-origin requests.
+- Prepared issuer operations are stored as one-time pending records; submission requires the signed transaction hash to match the exact prepared transaction and issuer source.
 - Read calls use the Testnet RPC endpoint and Testnet passphrase.
 - Validate Stellar public key format.
 - Store challenge consumption atomically; prevent replay under concurrent requests.
@@ -98,6 +99,7 @@ The browser must not decide entitlement state. The contract query is authoritati
 - [ ] Revoke is idempotent.
 - [ ] A different wallet/resource pair remains isolated.
 - [ ] Unauthorized grant/revoke rejected.
+- [ ] Storage TTL renewals are exercised by unit/integration tests.
 - [ ] Unit tests pass; Wasm builds reproducibly.
 
 ### Wallet proof
