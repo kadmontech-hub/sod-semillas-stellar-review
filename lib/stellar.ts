@@ -60,7 +60,9 @@ export async function submitIssuerMutation(signedXdr: string, expectedHash: stri
   const issuer = requiredEnv("STELLAR_ISSUER_PUBLIC_KEY");
   const tx = TransactionBuilder.fromXdr(signedXdr, Networks.TESTNET);
   if (!(tx instanceof Transaction)) throw new Error("Fee-bump transactions are not accepted for issuer actions.");
-  const source = tx.tx.sourceAccount;
+  const envelope = tx.toEnvelope();
+  if (envelope.type !== "envelopeTypeTx") throw new Error("Only standard v1 issuer transactions are accepted.");
+  const source = envelope.v1.tx.sourceAccount;
   if (source.type !== "keyTypeEd25519") throw new Error("Only a direct issuer account may submit this transaction.");
   const sourceAddress = StrKey.encodeEd25519PublicKey(source.ed25519);
   if (sourceAddress !== issuer) throw new Error("Transaction source is not the configured issuer.");
