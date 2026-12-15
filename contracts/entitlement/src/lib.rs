@@ -24,15 +24,27 @@ pub struct EntitlementChanged {
     pub active: bool,
 }
 
+fn extend_contract_ttl(env: &Env) {
+    let max_ttl = env.storage().max_ttl();
+    env.storage().instance().extend_ttl(100, max_ttl);
+}
+
+fn extend_entitlement_ttl(env: &Env, key: &DataKey) {
+    let max_ttl = env.storage().max_ttl();
+    env.storage().persistent().extend_ttl(key, 100, max_ttl);
+}
+
 #[contractimpl]
 impl EntitlementContract {
     /// One-time initialization. The admin is the only issuer in pilot v1.
     pub fn __constructor(env: Env, admin: Address) {
         env.storage().instance().set(&DataKey::Admin, &admin);
+        extend_contract_ttl(&env);
     }
 
     /// Return the configured issuer address.
     pub fn admin(env: Env) -> Address {
+        extend_contract_ttl(&env);
         env.storage()
             .instance()
             .get(&DataKey::Admin)
@@ -46,6 +58,7 @@ impl EntitlementContract {
 
         let key = DataKey::Entitlement(seed_id.clone(), wallet.clone());
         env.storage().persistent().set(&key, &true);
+        extend_entitlement_ttl(&env, &key);
 
         EntitlementChanged {
             seed_id,
@@ -62,6 +75,7 @@ impl EntitlementContract {
 
         let key = DataKey::Entitlement(seed_id.clone(), wallet.clone());
         env.storage().persistent().set(&key, &false);
+        extend_entitlement_ttl(&env, &key);
 
         EntitlementChanged {
             seed_id,
@@ -73,8 +87,15 @@ impl EntitlementContract {
 
     /// Missing records and revoked records both return false.
     pub fn has_access(env: Env, seed_id: String, wallet: Address) -> bool {
+        extend_contract_ttl(&env);
         let key = DataKey::Entitlement(seed_id, wallet);
-        env.storage().persistent().get(&key).unwrap_or(false)
+        match env.storage().persistent().get::<DataKey, bool>(&key) {
+            Some(active) => {
+                extend_entitlement_ttl(&env, &key);
+                active
+            }
+            None => false,
+        }
     }
 }
 
