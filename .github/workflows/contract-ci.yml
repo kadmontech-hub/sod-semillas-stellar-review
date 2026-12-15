@@ -1,24 +1,49 @@
-name: Contract CI
+name: Contract and Web CI
 
 on:
   push:
     paths:
       - "contracts/**"
+      - "app/**"
+      - "lib/**"
+      - "package.json"
+      - "tsconfig.json"
       - ".github/workflows/contract-ci.yml"
   pull_request:
     paths:
       - "contracts/**"
+      - "app/**"
+      - "lib/**"
+      - "package.json"
+      - "tsconfig.json"
       - ".github/workflows/contract-ci.yml"
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  contract:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Run contract unit tests
+      - name: Run Soroban unit tests
         run: cargo test --manifest-path contracts/entitlement/Cargo.toml
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Wallet proof unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
