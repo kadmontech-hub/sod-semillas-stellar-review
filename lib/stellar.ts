@@ -4,6 +4,8 @@ import {
   Horizon,
   Networks,
   rpc,
+  StrKey,
+  Transaction,
   TransactionBuilder,
   nativeToScVal,
 } from "@stellar/stellar-sdk";
@@ -21,8 +23,7 @@ export function horizon(): Horizon.Server {
 
 export async function readEntitlement(wallet: string): Promise<boolean> {
   const contractId = requiredEnv("STELLAR_CONTRACT_ID");
-  const server = stellarRpc();
-  const result = await server.queryContract<boolean>(contractId, "has_access", {
+  const result = await stellarRpc().queryContract<boolean>(contractId, "has_access", {
     seed_id: RESOURCE_ID,
     wallet,
   });
@@ -52,13 +53,17 @@ export async function prepareIssuerMutation(
     .setTimeout(120)
     .build();
   const prepared = await stellarRpc().prepareTransaction(tx);
-  return prepared.toXDR();
+  return prepared.toXdr();
 }
 
 export async function submitIssuerMutation(signedXdr: string): Promise<string> {
   const issuer = requiredEnv("STELLAR_ISSUER_PUBLIC_KEY");
-  const tx = TransactionBuilder.fromXDR(signedXdr, Networks.TESTNET);
-  if (tx.source !== issuer) throw new Error("Transaction source is not the configured issuer.");
+  const tx = TransactionBuilder.fromXdr(signedXdr, Networks.TESTNET);
+  if (!(tx instanceof Transaction)) throw new Error("Fee-bump transactions are not accepted for issuer actions.");
+  const source = tx.tx.sourceAccount();
+  if (source.type !== "key_type_ed25519") throw new Error("Only a direct issuer account may submit this transaction.");
+  const sourceAddress = StrKey.encodeEd25519PublicKey(source.ed25519);
+  if (sourceAddress !== issuer) throw new Error("Transaction source is not the configured issuer.");
   const result = await stellarRpc().sendTransaction(tx);
   if (result.status === "ERROR") throw new Error("Stellar RPC rejected the transaction.");
   if (!result.hash) throw new Error("Stellar RPC did not return a transaction hash.");
