@@ -28,6 +28,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Add Soroban Wasm target
+        run: rustup target add wasm32v1-none
       - name: Run Soroban unit tests
         run: cargo test --manifest-path contracts/entitlement/Cargo.toml
       - name: Install matching Stellar CLI
