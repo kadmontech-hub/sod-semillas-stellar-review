@@ -1,16 +1,16 @@
 # Technical Specification — SØD Semillas Access
 
-Version: 1.0-draft  
+Version: 1.1  
 Environment: isolated Stellar Testnet pilot  
 Owner: Ezequiel Genovesi (CTO)
 
 ## 1. Goal and non-goals
 
-Demonstrate a verifiable, wallet-bound entitlement to access one synthetic Semilla resource. A user proves control of a Stellar account, the application queries Soroban, and the sample resource is served only when the chain state is active.
+Demonstrate a verifiable, wallet-bound entitlement to access one synthetic Semilla resource. A user proves control of a Stellar signing key, the application queries Soroban, and the sample resource is served only when the chain state is active.
 
-**In scope:** issuer authorization, grant/revoke, entitlement lookup, wallet challenge with replay protection, web access gate, reproducible reviewer evidence.
+**In scope:** issuer authorization, grant/revoke, entitlement lookup, SEP-53 wallet challenge with replay protection, web access gate, reproducible reviewer evidence.
 
-**Out of scope:** SØD Production/Staging integration, real Genesis Semillas, NFT/token issuance, payments, transfers, user profiling, private content, and mainnet.
+**Out of scope:** SØD Production/Staging integration, real Genesis Semillas, NFT/token issuance, payments, transfers, user profiling, private content, and Mainnet.
 
 ## 2. Sample resource
 
@@ -47,39 +47,40 @@ The contract stores a boolean under the composite key (resource ID, wallet addre
 
 ## 5. Wallet proof and replay protection
 
-The web tier must bind a wallet address to a fresh server challenge before querying access. Use Stellar's supported wallet signing method and verify the signature server-side against the exact challenge bytes and claimed public key.
+The implemented wallet proof uses Stellar SEP-53 (Sign and Verify Messages), not SEP-10. SEP-53 standardizes the prefix `Stellar Signed Message:\n`, SHA-256 hashing, and Ed25519 signature verification. The server verifies the signature against the claimed Stellar public key; it never trusts the browser-supplied address alone.
 
-Challenge requirements:
-- cryptographically random nonce (minimum 256 bits);
-- binds application origin, network identifier, wallet public key, issued-at and expiry;
-- one-time challenge ID;
-- short expiry (target 5 minutes);
-- server-side atomic consume: a challenge may be accepted only once;
-- reject expired, unknown, consumed, wrong-origin, wrong-network, malformed, or mismatched-wallet proofs;
-- do not accept a public address returned by the browser as proof by itself.
+Challenge requirements and implementation:
+- cryptographically random 256-bit nonce;
+- binds exact application origin, `TESTNET`, wallet public key, expiry, and unique challenge ID;
+- one-time challenge ID stored in dedicated Redis with expiry (default 300 seconds);
+- server-side atomic `GETDEL` consumes challenge before signature acceptance, preventing replay/concurrent reuse;
+- reject expired, unknown, consumed, wrong-origin, malformed, or mismatched-wallet proofs;
+- challenge endpoint requires exact `Origin` match against `APP_ORIGIN`;
+- signature verification follows SEP-53: SHA-256(prefix + UTF-8 message), then Ed25519 verify;
+- successful proof creates a random opaque server-side session in Redis and an HttpOnly, SameSite=Strict cookie.
 
-Implementation must use a durable atomic one-time store in any deployed environment. A process-local map is acceptable only for local development and must be disabled in production. Prefer a standards-compliant Stellar Web Authentication flow (SEP-10) where compatible with the selected wallet and deployment model; document any deviation before review. Never invent signature verification or accept a client-side boolean as proof.
+**Important limitation:** SEP-53 proves possession of the signing key corresponding to the address. It does not establish that the signer alone controls an account's full multisig threshold. The pilot is a single-key demonstration; multisig threshold verification is out of scope and must be added before any use case requiring full account-control assurance.
 
 ## 6. Web access decision
 
-1. User connects a Stellar wallet on Testnet.
-2. Server issues a one-time challenge.
-3. Wallet signs the challenge using a supported Stellar signing method.
-4. Server verifies signature, origin, network, expiry and one-time consumption.
+1. User connects Freighter and the client checks that the wallet reports the Testnet passphrase.
+2. Server issues a one-time SEP-53 challenge.
+3. Wallet signs the human-readable challenge.
+4. Server verifies signature, origin, network binding, expiry and one-time consumption.
 5. Server returns a short-lived session bound to the verified public key.
 6. Server queries the contract's `has_access(seed_id, wallet)` on Stellar Testnet.
-7. Only an active chain result serves the synthetic sample content.
+7. The protected content endpoint repeats the on-chain query and serves the synthetic sample only when active.
 8. RPC errors, unknown contract IDs, wrong network, or invalid sessions deny access.
 
-The browser must not decide entitlement state. The contract query is authoritative.
+The browser must not decide entitlement state. The contract query is authoritative. Content responses are private and non-cacheable.
 
 ## 7. Security controls
 
 - No private keys or secret seeds in source, logs, screenshots, CI artifacts, or browser storage.
-- Admin actions require wallet authorization and must be visually distinct from user access.
-- Read calls use a pinned Testnet RPC endpoint; verify network passphrase.
-- Validate Stellar public key format and resource ID length.
-- Rate-limit challenge creation and verification.
+- Admin actions require a live session for the configured issuer and wallet-signed transactions.
+- Admin routes enforce same-origin requests.
+- Read calls use the Testnet RPC endpoint and Testnet passphrase.
+- Validate Stellar public key format.
 - Store challenge consumption atomically; prevent replay under concurrent requests.
 - Use HTTPS for any deployed demo.
 - Sanitize error responses; do not leak challenge internals or server configuration.
@@ -96,34 +97,36 @@ The browser must not decide entitlement state. The contract query is authoritati
 - [ ] Revoke changes state to revoked.
 - [ ] Revoke is idempotent.
 - [ ] A different wallet/resource pair remains isolated.
+- [ ] Unauthorized grant/revoke rejected.
 - [ ] Unit tests pass; Wasm builds reproducibly.
 
 ### Wallet proof
 - [ ] Fresh nonce is unpredictable and expires.
-- [ ] Valid wallet signature verifies server-side.
+- [ ] Valid SEP-53 wallet signature verifies server-side.
 - [ ] Wrong key/signature is rejected.
 - [ ] Replayed challenge is rejected, including concurrent submissions.
 - [ ] Wrong origin/network and expired challenge are rejected.
 - [ ] No private key enters the app.
 
 ### Web pilot
-- [ ] Active wallet sees sample resource.
+- [ ] Active wallet receives protected sample content.
 - [ ] Ungranted/revoked wallet is denied.
 - [ ] RPC outage and wrong network fail closed.
-- [ ] UI displays network, wallet short address, contract ID and decision evidence.
+- [ ] UI displays network, wallet address, contract ID and decision evidence.
+- [ ] Issuer can grant/revoke using a wallet-signed Testnet transaction.
 
 ### Reviewer package
 - [ ] Pinned commit SHA and clean-checkout instructions.
-- [ ] Test logs and build artifact checksum.
+- [ ] Test logs and Wasm checksum.
 - [ ] Testnet contract ID and explorer links for deployment/grant/revoke.
 - [ ] Video showing grant → allow → revoke → deny.
 - [ ] Independent reviewer can reproduce the flow.
 
-## 9. Decisions requiring explicit review before Testnet deployment
+## 9. Decisions required before hosted Testnet review
 
-- Exact Testnet protocol/SDK/CLI compatibility.
-- Admin wallet generation and custody (test-only wallet).
-- RPC provider and rate limits.
-- Durable challenge/session store for hosted demo.
-- Hosting target and any associated cost.
-- Final content and brand approval for the demo Semilla.
+- Dedicated test issuer wallet generated and funded on Testnet.
+- Contract deployed to Testnet with that issuer as constructor admin.
+- Dedicated Upstash Redis instance configured.
+- Isolated preview hosting target and exact APP_ORIGIN configured.
+- Verify current Testnet protocol/CLI compatibility in CI.
+- Final synthetic demo content and visual approval.

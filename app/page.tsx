@@ -10,6 +10,7 @@ const short = (value: string) => value ? value.slice(0, 8) + "…" + value.slice
 export default function Home() {
   const [wallet, setWallet] = useState("");
   const [access, setAccess] = useState<Access | null>(null);
+  const [content, setContent] = useState("");
   const [status, setStatus] = useState("Conectá una wallet Stellar en Testnet para comenzar.");
   const [busy, setBusy] = useState(false);
   const [contractId, setContractId] = useState("");
@@ -40,17 +41,28 @@ export default function Home() {
   }
 
   async function refreshAccess() {
+    setContent("");
     const response = await fetch("/api/access", { cache: "no-store" });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "No se pudo consultar el contrato.");
     setAccess(body);
     setContractId(body.contractId);
-    setStatus(body.allowed ? "ACCESS GRANTED — entitlement ACTIVE on-chain." : "ACCESS DENIED — no active entitlement on-chain.");
+    if (body.allowed) {
+      const contentResponse = await fetch("/api/content", { cache: "no-store" });
+      const protectedContent = await contentResponse.json();
+      if (!contentResponse.ok) throw new Error(protectedContent.error ?? "No se pudo servir el contenido protegido.");
+      setContent(protectedContent.content);
+      setStatus("ACCESS GRANTED — entitlement ACTIVE on-chain.");
+    } else {
+      setStatus("ACCESS DENIED — no active entitlement on-chain.");
+    }
   }
 
   async function mutate(method: "grant" | "revoke") {
     setBusy(true);
     try {
+      const network = await getNetworkDetails();
+      if (network.error || network.networkPassphrase !== Networks.TESTNET) throw new Error("Issuer wallet must remain on Stellar Testnet.");
       const walletAddress = window.prompt("Wallet Stellar G... a modificar:");
       if (!walletAddress) return;
       const preparedRes = await fetch("/api/admin/prepare", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ method, wallet:walletAddress }) });
@@ -69,7 +81,7 @@ export default function Home() {
 
   async function disconnect() {
     await fetch("/api/auth/logout", { method:"POST" });
-    setWallet(""); setAccess(null); setStatus("Sesión cerrada.");
+    setWallet(""); setAccess(null); setContent(""); setStatus("Sesión cerrada.");
   }
 
   useEffect(() => { fetch("/api/config").then(r=>r.json()).then(v=>setContractId(v.contractId ?? "")); }, []);
@@ -84,7 +96,7 @@ export default function Home() {
         <div className={`status ${access?.allowed?"good":access?"bad":""}`}>{status}</div>
       </article>
       <article className="panel seed"><div><div className="symbol">Ø</div><div className="eyebrow">SAMPLE RESOURCE · {access?.resource ?? "genesis-seed-001"}</div><h3>El Umbral</h3><p className="muted">Semilla sintética de demostración. No representa una Genesis Semilla real, un NFT ni un derecho de propiedad.</p></div>
-        {access?.allowed ? <div className="status good">CONTENT UNLOCKED<br/><br/>Esta Semilla se habilitó porque el contrato Soroban devolvió ACTIVE para tu wallet.</div> : <div className="status bad">CONTENT LOCKED<br/><br/>El contrato no confirma un entitlement activo.</div>}
+        {content ? <div className="status good">CONTENT UNLOCKED<br/><br/>{content}</div> : <div className="status bad">CONTENT LOCKED<br/><br/>El contenido sólo se sirve después de una consulta positiva al contrato Soroban.</div>}
       </article>
     </section>
     {isAdmin && <section className="panel" style={{marginTop:16}}><h2>02 / Issuer console</h2><p className="muted">Operaciones firmadas por la wallet issuer configurada. Cada cambio se envía a Stellar Testnet y requiere confirmación en Freighter.</p><div className="actions"><button className="button" disabled={busy} onClick={()=>mutate("grant")}>GRANT ACCESS</button><button className="button danger" disabled={busy} onClick={()=>mutate("revoke")}>REVOKE ACCESS</button></div></section>}

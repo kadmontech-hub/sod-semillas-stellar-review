@@ -1,43 +1,63 @@
-# Reviewer Runbook
+# Reviewer Runbook — SØD Semillas Access
 
-## Local verification
+## 1. Prerequisites
 
-1. Clone the repository and checkout the recorded commit.
-2. Confirm Rust and Stellar CLI versions.
-3. Run contract tests:
+- Node.js 22+
+- Rust toolchain and Stellar CLI v30+
+- Freighter wallet switched to Stellar Testnet
+- Dedicated Testnet issuer wallet (never use a personal/production wallet)
+- Dedicated Upstash Redis instance
+- Deployed Testnet contract ID
+
+## 2. Configure
+
+Copy `.env.example` to `.env.local` and configure:
+- `STELLAR_NETWORK=testnet`
+- `STELLAR_RPC_URL=https://soroban-testnet.stellar.org`
+- `STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org`
+- `STELLAR_CONTRACT_ID`
+- `STELLAR_ISSUER_PUBLIC_KEY`
+- `NEXT_PUBLIC_ISSUER_PUBLIC_KEY` (same public key)
+- `APP_ORIGIN=http://localhost:3000`
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+
+Never add the issuer secret seed to the repository or application environment. The issuer signs transactions interactively in Freighter.
+
+## 3. Reproduce from a clean checkout
 
 ```bash
+git clone https://github.com/kadmontech-hub/sod-semillas-stellar-review.git
+cd sod-semillas-stellar-review
+git checkout feat/stellar-pilot-foundation
+npm install
+npm run typecheck
+npm test
+npm run build
 cargo test --manifest-path contracts/entitlement/Cargo.toml
-```
-
-4. Build the Soroban contract:
-
-```bash
 stellar contract build --manifest-path contracts/entitlement/Cargo.toml
+npm run dev
 ```
 
-5. Record tool versions, commit SHA, test output, and Wasm SHA-256.
+## 4. End-to-end demonstration
 
-## Testnet deployment (not yet performed)
+1. Connect an ungranted Testnet wallet and sign the displayed SEP-53 challenge.
+2. Confirm access is denied and protected content is not returned by `/api/content`.
+3. Connect the issuer wallet in Freighter.
+4. Use the issuer console to grant `genesis-seed-001` to the reviewer wallet. Approve the transaction in Freighter.
+5. Reconnect/revalidate as the reviewer wallet. Confirm the content endpoint serves the sample after an on-chain ACTIVE query.
+6. Use the issuer console to revoke the reviewer wallet's access. Approve the transaction.
+7. Revalidate the reviewer wallet. Confirm access denied and content endpoint returns 403.
+8. Replay a previously consumed challenge. Confirm 401.
+9. Attempt access during an RPC failure. Confirm fail-closed behavior.
 
-Do not deploy until the Testnet protocol compatibility, wallet custody, RPC endpoint, and deployment checklist are approved. Use a dedicated test-only issuer key held outside the repository and CI logs. Never reuse SØD or personal production wallets.
+## 5. Evidence to capture
 
-After deployment, record:
-- network: Stellar Testnet;
-- contract ID;
-- deployment transaction hash and explorer URL;
-- issuer public key (public address only);
-- Wasm hash and source commit SHA.
+- Repository commit SHA and green CI run URL.
+- Soroban contract ID, deployment transaction hash and explorer link.
+- Issuer public key (never its secret).
+- Grant and revoke transaction hashes and explorer links.
+- Browser video of wallet proof → deny → grant → allow → revoke → deny.
+- Clean-checkout command output and Wasm SHA-256 checksum.
 
-## Demonstration sequence
-
-1. Query `genesis-seed-001` for an ungranted wallet → denied.
-2. Issuer grants access to the demo wallet → record transaction.
-3. Re-query contract and open sample content → allowed.
-4. Issuer revokes access → record transaction.
-5. Re-query and refresh the page → denied.
-6. Attempt replay of a consumed wallet challenge → rejected.
-
-## Evidence integrity
-
-Keep original command output and explorer URLs. Do not label a local mock or unit test as a Testnet transaction. Do not label a deployment as an end-to-end validated flow until the browser, wallet signature, contract query, and access decision have all been exercised.
+Do not represent a local unit test as a Testnet transaction. Do not claim a production deployment. All steps must be reproduced on Stellar Testnet.
