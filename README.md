@@ -1,13 +1,36 @@
-# SØD Semillas Access · Stellar Testnet
+# SØD Semillas Access — Stellar Testnet Pilot
 
-**Status: proposed pilot.** Contract code, the web pilot, and ledger evidence are pending.
+**Status: implementation foundation in progress.** This repository is isolated from SØD production and staging. It contains a Soroban entitlement contract and the technical specification for a wallet-bound access proof.
 
-The pilot will use one Soroban Testnet contract to grant, check, and revoke a wallet-bound entitlement. The demo app will verify wallet control and check the contract before serving one sample Semilla. An independent verifier will reproduce the entitlement status.
+## Pilot boundary
 
-## Evidence planned for review
+- Network: Stellar Testnet only.
+- Sample resource: `genesis-seed-001` (synthetic demo content; not a real Genesis Semilla, NFT, token, or customer record).
+- Contract purpose: issuer-controlled grant/revoke and public entitlement lookup.
+- Access model: wallet address + resource ID; no custody, asset issuance, payment, or transfer.
+- Issuer: one administrator address fixed at contract initialization. Only that address may grant or revoke.
+- Production SØD systems: not connected.
 
-- Pinned source revision and reproducible setup and test commands.
-- Testnet contract ID and Stellar Expert links for deployment, grant, and revoke.
-- Recorded grant, open, revoke, and deny flow using synthetic data.
+## Repository layout
 
-This repository contains the proposed scope for the reviewer package.
+- `contracts/entitlement`: Soroban Rust contract and unit tests.
+- `docs/TECHNICAL_SPEC.md`: scope, policy, state model, security and acceptance criteria.
+- `docs/REVIEW_RUNBOOK.md`: reproducible local/Testnet review checklist.
+- `.github/workflows/contract-ci.yml`: contract test and build workflow.
+
+## Local contract verification
+
+Requirements: Rust toolchain compatible with the pinned Soroban SDK, and Stellar CLI for Wasm builds.
+
+```bash
+cargo test --manifest-path contracts/entitlement/Cargo.toml
+stellar contract build --manifest-path contracts/entitlement/Cargo.toml
+```
+
+The build command and SDK major must be compatible with the target network protocol. Confirm the live Testnet protocol version before deployment.
+
+## Current limitations
+
+Wallet challenge issuance/verification, the browser pilot, Testnet deployment, and reviewer evidence are not complete merely because this foundation exists. They remain explicit acceptance gates. Never place secret seeds, private keys, or production credentials in this repository.
+
+See [Technical Specification](docs/TECHNICAL_SPEC.md) and [Review Runbook](docs/REVIEW_RUNBOOK.md).
