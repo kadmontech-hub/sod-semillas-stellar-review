@@ -70,7 +70,7 @@ export default function Home() {
       if (!preparedRes.ok) throw new Error(prepared.error ?? "No se pudo preparar la operación.");
       const signed = await signTransaction(prepared.xdr, { networkPassphrase: Networks.TESTNET, address: wallet });
       if (signed.error || !signed.signedTxXdr) throw new Error(signed.error?.message ?? "Firma administrativa rechazada.");
-      const submittedRes = await fetch("/api/admin/submit", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ signedXdr:signed.signedTxXdr }) });
+      const submittedRes = await fetch("/api/admin/submit", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ signedXdr:signed.signedTxXdr, pendingId:prepared.pendingId }) });
       const submitted = await submittedRes.json();
       if (!submittedRes.ok) throw new Error(submitted.error ?? "No se pudo enviar la transacción.");
       setStatus(`${method.toUpperCase()} confirmado. TX: ${submitted.hash}`);

@@ -34,7 +34,7 @@ export async function readEntitlement(wallet: string): Promise<boolean> {
 export async function prepareIssuerMutation(
   method: "grant" | "revoke",
   wallet: string,
-): Promise<string> {
+): Promise<{ xdr: string; hash: string }> {
   const issuer = requiredEnv("STELLAR_ISSUER_PUBLIC_KEY");
   const contractId = requiredEnv("STELLAR_CONTRACT_ID");
   const account = await horizon().loadAccount(issuer);
@@ -53,10 +53,10 @@ export async function prepareIssuerMutation(
     .setTimeout(120)
     .build();
   const prepared = await stellarRpc().prepareTransaction(tx);
-  return prepared.toXdr();
+  return { xdr: prepared.toXdr(), hash: Buffer.from(prepared.hash()).toString("hex") };
 }
 
-export async function submitIssuerMutation(signedXdr: string): Promise<string> {
+export async function submitIssuerMutation(signedXdr: string, expectedHash: string): Promise<string> {
   const issuer = requiredEnv("STELLAR_ISSUER_PUBLIC_KEY");
   const tx = TransactionBuilder.fromXdr(signedXdr, Networks.TESTNET);
   if (!(tx instanceof Transaction)) throw new Error("Fee-bump transactions are not accepted for issuer actions.");
@@ -64,6 +64,8 @@ export async function submitIssuerMutation(signedXdr: string): Promise<string> {
   if (source.type !== "keyTypeEd25519") throw new Error("Only a direct issuer account may submit this transaction.");
   const sourceAddress = StrKey.encodeEd25519PublicKey(source.ed25519);
   if (sourceAddress !== issuer) throw new Error("Transaction source is not the configured issuer.");
+  const signedHash = Buffer.from(tx.hash()).toString("hex");
+  if (signedHash !== expectedHash) throw new Error("Signed transaction differs from the prepared issuer operation.");
   const result = await stellarRpc().sendTransaction(tx);
   if (result.status === "ERROR") throw new Error("Stellar RPC rejected the transaction.");
   if (!result.hash) throw new Error("Stellar RPC did not return a transaction hash.");
