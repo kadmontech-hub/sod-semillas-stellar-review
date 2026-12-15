@@ -1,0 +1,60 @@
+name: Contract and Web CI
+
+on:
+  push:
+    paths:
+      - "contracts/**"
+      - "app/**"
+      - "lib/**"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/contract-ci.yml"
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "app/**"
+      - "lib/**"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/contract-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install native build dependencies for Stellar CLI
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libdbus-1-dev
+      - name: Add Soroban Wasm target
+        run: rustup target add wasm32v1-none
+      - name: Run Soroban unit tests
+        run: cargo test --manifest-path contracts/entitlement/Cargo.toml
+      - name: Install Stellar CLI 30.0.1
+        run: cargo install --locked stellar-cli --version 30.0.1
+      - name: Build Soroban Wasm
+        run: stellar contract build --manifest-path contracts/entitlement/Cargo.toml
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Audit all dependencies
+        run: npm audit --audit-level=high
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Wallet proof unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
