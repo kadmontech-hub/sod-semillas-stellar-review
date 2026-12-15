@@ -32,8 +32,8 @@ jobs:
         run: rustup target add wasm32v1-none
       - name: Run Soroban unit tests
         run: cargo test --manifest-path contracts/entitlement/Cargo.toml
-      - name: Install matching Stellar CLI
-        run: cargo install --locked stellar-cli --version 30.0.0
+      - name: Install Stellar CLI 30.0.1
+        run: cargo install --locked stellar-cli --version 30.0.1
       - name: Build Soroban Wasm
         run: stellar contract build --manifest-path contracts/entitlement/Cargo.toml
 
