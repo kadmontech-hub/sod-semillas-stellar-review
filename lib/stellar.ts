@@ -53,7 +53,7 @@ export async function prepareIssuerMutation(
     .setTimeout(120)
     .build();
   const prepared = await stellarRpc().prepareTransaction(tx);
-  return { xdr: prepared.toXdr(), hash: Buffer.from(prepared.hash()).toString("hex") };
+  return { xdr: prepared.toXdr(), hash: Buffer.from(prepared.hash().toBytes()).toString("hex") };
 }
 
 export async function submitIssuerMutation(signedXdr: string, expectedHash: string): Promise<string> {
@@ -66,7 +66,7 @@ export async function submitIssuerMutation(signedXdr: string, expectedHash: stri
   if (source.type !== "keyTypeEd25519") throw new Error("Only a direct issuer account may submit this transaction.");
   const sourceAddress = StrKey.encodeEd25519PublicKey(source.ed25519);
   if (sourceAddress !== issuer) throw new Error("Transaction source is not the configured issuer.");
-  const signedHash = Buffer.from(tx.hash()).toString("hex");
+  const signedHash = Buffer.from(tx.hash().toBytes()).toString("hex");
   if (signedHash !== expectedHash) throw new Error("Signed transaction differs from the prepared issuer operation.");
   const result = await stellarRpc().sendTransaction(tx);
   if (result.status === "ERROR") throw new Error("Stellar RPC rejected the transaction.");
